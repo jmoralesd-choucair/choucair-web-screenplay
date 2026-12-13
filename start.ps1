@@ -32,6 +32,16 @@ if (Test-Path variable:IsWindows) { $OnWindows = [bool]$IsWindows } else { $OnWi
 if (Test-Path variable:IsMacOS) { $OnMac = [bool]$IsMacOS } else { $OnMac = $false }
 if (-not $OnWindows -and -not $OnMac) { $OnLinux = $true } else { $OnLinux = $false }
 
+# Locale UTF-8 (Linux/macOS): con un locale POSIX/C, Gradle falla al borrar reportes con tildes.
+if (-not $OnWindows) {
+    $loc = $env:LC_ALL
+    if (-not $loc) { $loc = $env:LC_CTYPE }
+    if (-not $loc) { $loc = $env:LANG }
+    if ("$loc" -notmatch '(?i)utf-?8') {
+        if ($IsMacOS) { $env:LC_ALL = 'en_US.UTF-8' } else { $env:LC_ALL = 'C.UTF-8' }
+    }
+}
+
 function Show-Usage {
     Write-Host @'
 Uso: .\start.ps1 [opciones]

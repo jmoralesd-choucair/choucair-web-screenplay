@@ -3,6 +3,12 @@
 Todas las versiones relevantes del proyecto se documentan en este archivo.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionamiento `MAYOR.MENOR.FIX`.
 
+## [1.4.1] - 2026-12-13
+
+### Corregido
+- `start.sh` y `start.ps1` fuerzan un locale UTF-8 en Linux y macOS cuando el sistema usa POSIX/C: Gradle fallaba en `clean` al borrar reportes con tildes en el nombre.
+- Versión del proyecto 1.4.1.
+
 ## [1.4.0] - 2026-12-13
 
 ### Agregado

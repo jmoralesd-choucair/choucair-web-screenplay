@@ -260,6 +260,7 @@ y un tag anotado `vMAYOR.MENOR.FIX`. El detalle de cada versión está en [CHANG
 | 1.2.0 | Inicio rápido: JDK automático, configuraciones de IntelliJ y enlace al reporte |
 | 1.3.0 | Pipeline manual: ejecución bajo demanda desde GitHub para forks |
 | 1.4.0 | Plug and play: script `start`, credenciales seguras y evidencias |
+| 1.4.1 | Locale UTF-8 en los scripts `start` (Linux/macOS) |
 
 ## Solución de problemas
 

@@ -3,6 +3,12 @@
 # Uso: ./start.sh [--tags "<expresión>"] [--headless] [--no-open] [--help]
 set -u
 
+# Locale UTF-8: con un locale POSIX/C, Gradle falla al borrar reportes con tildes en el nombre.
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+  *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+  *) if [ "$(uname -s)" = "Darwin" ]; then export LC_ALL=en_US.UTF-8; else export LC_ALL=C.UTF-8; fi ;;
+esac
+
 PROJECT_NAME="choucair-web-screenplay"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JDK_CACHE="${HOME}/.choucair/jdk/corretto-21"
