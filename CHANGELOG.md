@@ -3,6 +3,14 @@
 Todas las versiones relevantes del proyecto se documentan en este archivo.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionamiento `MAYOR.MENOR.FIX`.
 
+## [1.3.0] - 2026-12-13
+
+### Cambiado
+- Workflow `ci.yml`: único disparador `workflow_dispatch` (se eliminan `push`, `pull_request` y `schedule`), pensado para ejecutarse desde un fork.
+- `headless` se toma directamente de la entrada (por defecto `true`) y `tags` vacío no genera argumentos vacíos para `gradlew`; validado con actionlint y shellcheck.
+- README: sección "Ejecutar el pipeline en GitHub (fork)"; se retira el texto de ejecución en push y diaria y se aclara que el badge refleja el repositorio original.
+- Versión del proyecto 1.3.0.
+
 ## [1.2.0] - 2026-12-03
 
 ### Agregado

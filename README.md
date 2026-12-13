@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/sebasmd-projects/choucair-web-screenplay/actions/workflows/ci.yml/badge.svg)](https://github.com/sebasmd-projects/choucair-web-screenplay/actions/workflows/ci.yml)
 
+> El badge refleja el estado del repositorio original; el pipeline se ejecuta solo de forma manual (ver [Ejecutar el pipeline en GitHub (fork)](#ejecutar-el-pipeline-en-github-fork)).
+
 Automatización de pruebas **web end-to-end** sobre la tienda de demostración [SauceDemo](https://www.saucedemo.com), construida con **Serenity BDD**, el patrón **Screenplay** y **Cucumber** (Gherkin en español).
 
 ## Inicio rápido (3 pasos)
@@ -174,26 +176,25 @@ La tarea `aggregate` se ejecuta siempre después de `test`, incluso si algún es
 
 ## Integración continua
 
-[![CI](https://github.com/sebasmd-projects/choucair-web-screenplay/actions/workflows/ci.yml/badge.svg)](https://github.com/sebasmd-projects/choucair-web-screenplay/actions/workflows/ci.yml)
+[![CI](https://github.com/sebasmd-projects/choucair-web-screenplay/actions/workflows/ci.yml/badge.svg)](https://github.com/sebasmd-projects/choucair-web-screenplay/actions/workflows/ci.yml) (refleja el repositorio original)
 
-El workflow `.github/workflows/ci.yml` (GitHub Actions) se dispara con:
-
-- `push` y `pull_request` hacia `main`,
-- ejecución manual (`workflow_dispatch`) con parámetros,
-- ejecución diaria programada (cron).
+El workflow `.github/workflows/ci.yml` (GitHub Actions) se ejecuta **solo de forma manual** (`workflow_dispatch`): no se dispara con `push`, `pull_request` ni de forma programada.
 
 Pasos: checkout, Corretto 21, Gradle, **Información del ambiente** (`java -version`, `./gradlew --version`, `google-chrome --version`, `uname -a`), pruebas con `--no-daemon`, resumen en `$GITHUB_STEP_SUMMARY` y reporte como artefacto.
 
-### Ejecución manual con parámetros
+### Ejecutar el pipeline en GitHub (fork)
 
-En GitHub: **Actions > CI > Run workflow** y completar:
+1. **Fork**: en GitHub pulse *Fork* sobre este repositorio y cree la copia en su cuenta.
+2. **Habilitar workflows**: en su fork abra la pestaña **Actions** y pulse **I understand my workflows, go ahead and enable them**.
+3. **Ejecutar**: elija el workflow **CI** en la lista izquierda, pulse **Run workflow**, complete los parámetros y confirme.
+4. **Reporte**: al terminar el run, descargue el artefacto **serenity-report** (sección *Artifacts* al final de la página del run), descomprímalo y abra `index.html`. El resumen de resultados aparece en la misma página del run.
+
+### Parámetros
 
 | Parámetro | Tipo | Por defecto | Descripción |
 |---|---|---|---|
 | `tags` | texto | vacío (todas) | Expresión de tags de Cucumber, p. ej. `@smoke`, `@purchase`, `@smoke and @cart`. Solo se pasa `-Dcucumber.filter.tags` si no está vacío. |
 | `headless` | booleano | `true` | Ejecuta Chrome sin interfaz gráfica. |
-
-En `push`, `pull_request` y la ejecución programada se corren todas las pruebas en modo headless.
 
 El reporte Serenity se publica siempre como artefacto `serenity-report` (`actions/upload-artifact@v4`).
 
@@ -220,6 +221,7 @@ y un tag anotado `vMAYOR.MENOR.FIX`. El detalle de cada versión está en [CHANG
 | 1.0.0 | Entrega: README, configuraciones IntelliJ y evidencias |
 | 1.1.0 | Buenas prácticas: precondiciones `wasAbleTo`, dependencias documentadas, configuración única y pipeline parametrizado |
 | 1.2.0 | Inicio rápido: JDK automático, configuraciones de IntelliJ y enlace al reporte |
+| 1.3.0 | Pipeline manual: ejecución bajo demanda desde GitHub para forks |
 
 ## Solución de problemas
 

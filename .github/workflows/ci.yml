@@ -1,10 +1,8 @@
 name: CI
 
+# Pipeline de ejecución manual: Actions > CI > Run workflow (ver README, sección
+# "Ejecutar el pipeline en GitHub (fork)"). No se dispara por push, PR ni cron.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       tags:
@@ -17,8 +15,6 @@ on:
         type: boolean
         required: false
         default: true
-  schedule:
-    - cron: '0 11 * * *'
 
 permissions:
   contents: read
@@ -56,9 +52,10 @@ jobs:
       - name: Ejecutar pruebas y generar reporte Serenity
         env:
           TAGS: ${{ inputs.tags }}
-          HEADLESS: ${{ github.event_name == 'workflow_dispatch' && !inputs.headless && 'false' || 'true' }}
+          HEADLESS: ${{ inputs.headless }}
         run: |
-          ARGS=(clean test aggregate --no-daemon "-Dheadless.mode=${HEADLESS}")
+          # Entradas vacías: sin tags se ejecuta todo; sin headless se usa true.
+          ARGS=(clean test aggregate --no-daemon "-Dheadless.mode=${HEADLESS:-true}")
           if [ -n "${TAGS}" ]; then
             ARGS+=("-Dcucumber.filter.tags=${TAGS}")
           fi
