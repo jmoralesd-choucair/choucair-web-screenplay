@@ -3,6 +3,19 @@
 Todas las versiones relevantes del proyecto se documentan en este archivo.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionamiento `MAYOR.MENOR.FIX`.
 
+## [1.4.0] - 2026-12-13
+
+### Agregado
+- Scripts `start.sh`, `start.ps1` y `start.bat`: un solo comando prepara Java, ejecuta la suite y abre el reporte; opciones `--tags`, `--headless`, `--no-open` y `--help`. Solo se reutiliza Amazon Corretto 21+; si no, se usa la caché `~/.choucair/jdk/corretto-21` o se descarga Corretto 21 sin permisos de administrador.
+- Credenciales abiertas a extensión: interfaz `CredentialsSource` con `EnvironmentCredentials` (`SAUCE_PASSWORD` / `-Dsauce.password`), `SerenityConfigCredentials` (`credentials.password`) y `CredentialsSources.current()`.
+- Interacción `EnterSecret`: la contraseña se enmascara en el reporte Serenity.
+- Capturas del reporte en `docs/evidencias/` y resumen de ejecución actualizado.
+
+### Cambiado
+- Se elimina la contraseña fija de `Constants`; el valor por defecto vive solo en `serenity.conf`.
+- README: "Inicio rápido: un solo comando" y sección "Credenciales y datos sensibles".
+- `.gitattributes` con fin de línea para `.ps1`; versión del proyecto 1.4.0.
+
 ## [1.3.0] - 2026-12-13
 
 ### Cambiado

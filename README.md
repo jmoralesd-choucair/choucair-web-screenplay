@@ -6,21 +6,40 @@
 
 Automatización de pruebas **web end-to-end** sobre la tienda de demostración [SauceDemo](https://www.saucedemo.com), construida con **Serenity BDD**, el patrón **Screenplay** y **Cucumber** (Gherkin en español).
 
-## Inicio rápido (3 pasos)
+## Inicio rápido: un solo comando
 
-Único requisito previo: tener **Google Chrome** instalado. No hace falta instalar Java ni Gradle.
+Único requisito previo: **Git**. No hace falta instalar Java, Gradle ni Chrome a mano.
 
-1. **Clonar**: `git clone https://github.com/sebasmd-projects/choucair-web-screenplay.git` (o, en IntelliJ, *File → New → Project from Version Control*).
-2. **Abrir en IntelliJ IDEA**: abra la carpeta, pulse *Trust project* y espere la sincronización de Gradle. El JDK Amazon Corretto 21 se descarga solo si falta (toolchain de Gradle). En *Gradle JVM* use el JDK del proyecto o el embebido de IntelliJ (17 o superior).
-3. **Ejecutar**: en el desplegable de configuraciones elija **▶ Ejecutar todas las pruebas** y pulse *Run*. Alternativas: clic derecho en `CucumberTestSuite` → *Run*, o en terminal `./gradlew clean test` (Windows: `gradlew.bat clean test`).
+```bash
+git clone https://github.com/sebasmd-projects/choucair-web-screenplay.git
+cd choucair-web-screenplay
+./start.sh            # Linux / macOS
+start.bat             # Windows (también doble clic sobre el archivo)
+```
 
-**Reporte**: al terminar, la consola imprime `Reporte Serenity: file:///…/target/site/serenity/index.html`; en IntelliJ basta un clic sobre el enlace. También está en `target/site/serenity/index.html`.
+El script prepara Java, ejecuta toda la suite (`gradlew clean test`), imprime un resumen (casos, aprobados, fallidos, ruta del reporte y tiempo) y abre el reporte Serenity. Su código de salida es el de Gradle.
+
+| Opción | Efecto |
+|---|---|
+| `--tags "@smoke and @cart"` | Filtra por tags de Cucumber (en PowerShell también `-Tags`). |
+| `--headless` | Chrome oculto. Por defecto es visible; en Linux sin pantalla (`DISPLAY`/`WAYLAND_DISPLAY`) se activa solo y se avisa. |
+| `--no-open` | No abre el reporte al terminar. |
+| `--help` | Ayuda en español. |
+
+**Regla de Java**: se reutiliza el de `JAVA_HOME` o del `PATH` **solo si es Amazon Corretto 21 o superior** (el toolchain de `build.gradle` exige vendor Amazon; por ejemplo, un OpenJDK de la distribución se ignora). Cualquier otro JDK se ignora y se usa la caché `~/.choucair/jdk/corretto-21` (Windows: `%USERPROFILE%\.choucair\jdk\corretto-21`); si no existe, se descarga Corretto 21 portable desde `corretto.aws` (sin sudo ni administrador, una sola vez). Si no hay Chrome, Selenium Manager descarga Chrome for Testing automáticamente.
+
+### Alternativa: IntelliJ IDEA
+
+1. **Abrir**: abra la carpeta, pulse *Trust project* y espere la sincronización de Gradle (el JDK Amazon Corretto 21 se descarga solo si falta). En *Gradle JVM* use el JDK del proyecto o el embebido de IntelliJ (17 o superior).
+2. **Ejecutar**: elija **▶ Ejecutar todas las pruebas** y pulse *Run*, o en terminal `./gradlew clean test` (Windows: `gradlew.bat clean test`).
+
+**Reporte**: al terminar, la consola imprime `Reporte Serenity: file:///…/target/site/serenity/index.html`. También está en `target/site/serenity/index.html`.
 
 **Problemas frecuentes**
 
 - *Gradle JVM*: en *Settings → Build Tools → Gradle* elija un JDK 17+ (p. ej. *jbr-21* o Corretto 21); Gradle descarga el JDK 21 del proyecto automáticamente.
-- *Chrome*: debe estar instalado y actualizado; Selenium Manager descarga el chromedriver.
-- *Proxy corporativo*: configure `systemProp.https.proxyHost`/`systemProp.https.proxyPort` en `~/.gradle/gradle.properties` (el proyecto no los fija) o instale Corretto 21 manualmente.
+- *Chrome*: Selenium Manager descarga el chromedriver (y Chrome for Testing si no hay Chrome).
+- *Proxy corporativo*: configure `systemProp.https.proxyHost`/`systemProp.https.proxyPort` en `~/.gradle/gradle.properties` (el proyecto no los fija).
 
 ## Flujos automatizados
 
@@ -172,7 +191,25 @@ target/site/serenity/index.html
 
 Ábralo con cualquier navegador. Incluye resultados por feature, escenario y paso, capturas de pantalla y el resumen de cobertura funcional. El archivo `target/site/serenity/summary.txt` contiene el conteo de escenarios; una ejecución de referencia se conserva en `docs/evidencias/resumen-ejecucion.txt`.
 
+Evidencias (capturas del reporte Serenity de la ejecución de referencia):
+
+![Página principal del reporte](docs/evidencias/reporte-principal.png)
+
+![Detalle de la compra completa](docs/evidencias/reporte-compra.png)
+
 La tarea `aggregate` se ejecuta siempre después de `test`, incluso si algún escenario falla, y al terminar imprime en consola el enlace `file:///…/target/site/serenity/index.html`.
+
+## Credenciales y datos sensibles (SOLID: Abierto/Cerrado)
+
+La contraseña no está en el código. La tarea `Login` depende de la interfaz `CredentialsSource` (`credentialsFor(username)`), por lo que agregar una fuente nueva (p. ej. un gestor de secretos) es crear otra implementación sin modificar la tarea:
+
+| Clase | Fuente |
+|---|---|
+| `EnvironmentCredentials` | Variable de entorno `SAUCE_PASSWORD` o propiedad `-Dsauce.password`. |
+| `SerenityConfigCredentials` | `credentials.password` de `serenity.conf` (valor por defecto `secret_sauce`, contraseña pública de SauceDemo). |
+| `CredentialsSources.current()` | Usa el entorno si está definido; si no, `serenity.conf`. |
+
+La interacción `EnterSecret` escribe la contraseña y la enmascara en el reporte (`Ana ingresa la contraseña ••••••`). En los escenarios de credenciales inválidas los datos de ejemplo sí se ven porque están escritos en el propio Gherkin.
 
 ## Integración continua
 
@@ -222,6 +259,7 @@ y un tag anotado `vMAYOR.MENOR.FIX`. El detalle de cada versión está en [CHANG
 | 1.1.0 | Buenas prácticas: precondiciones `wasAbleTo`, dependencias documentadas, configuración única y pipeline parametrizado |
 | 1.2.0 | Inicio rápido: JDK automático, configuraciones de IntelliJ y enlace al reporte |
 | 1.3.0 | Pipeline manual: ejecución bajo demanda desde GitHub para forks |
+| 1.4.0 | Plug and play: script `start`, credenciales seguras y evidencias |
 
 ## Solución de problemas
 

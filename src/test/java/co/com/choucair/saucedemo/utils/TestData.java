@@ -1,5 +1,6 @@
 package co.com.choucair.saucedemo.utils;
 
+import co.com.choucair.saucedemo.credentials.CredentialsSources;
 import co.com.choucair.saucedemo.models.Credentials;
 
 /**
@@ -10,9 +11,9 @@ public final class TestData {
     private TestData() {
     }
 
-    /** Credenciales válidas (contraseña pública del sitio) para el usuario indicado. */
+    /** Credenciales válidas del usuario indicado; la contraseña viene de la fuente activa. */
     public static Credentials validPasswordFor(String username) {
-        return new Credentials(username, Constants.VALID_PASSWORD);
+        return CredentialsSources.current().credentialsFor(username);
     }
 
     public static Credentials standardUser() {
