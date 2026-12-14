@@ -3,6 +3,21 @@
 Todas las versiones relevantes del proyecto se documentan en este archivo.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionamiento `MAYOR.MENOR.FIX`.
 
+## [1.5.0] - 2026-12-14
+
+### Agregado
+- Feature `login-security.feature` (`@authentication @security`): inyección SQL, XSS, caracteres especiales, unicode/emoji, solo espacios, textos de 500 caracteres, contraseñas maliciosas con usuario válido, campo contraseña oculto y acceso directo a `/inventory.html` sin sesión.
+- Questions `JavaScriptAlert`, `InjectedElements`, `PasswordFieldType` y `CurrentUrl`; Tasks `OpenProtectedPage` y `TypePassword`; utilidad `Payloads` (marcadores `<texto de 500 caracteres>` y `<solo espacios>`) y `SecurityStepDefinitions`.
+- `-Dparallel.threads=N` en `build.gradle`: activa la ejecución paralela de Cucumber (estrategia `fixed`, N hilos) con un navegador por escenario; valida que N sea un entero positivo.
+- `start.sh` y `start.ps1`: preguntas interactivas (headless, paralelo, hilos) y opciones `--paralelo`/`--parallel`, `--secuencial`, `--hilos N`/`--threads N` y `--sin-preguntas`/`-y`/`--yes`; línea de resumen `Configuración: ...`.
+- Configuraciones de IntelliJ "Pruebas @security (seguridad)" y "Pruebas en paralelo (3 navegadores)".
+- README: ejecución con enfoque Windows (CMD y PowerShell), secciones "Pruebas de seguridad del login" y "Ejecución en paralelo", preguntas del script y solución de problemas en Windows.
+
+### Cambiado
+- `ParameterDefinitions`: el escenario de actores se libera en `@After` (`OnStage.drawTheCurtain()`) para que cada hilo use su propio navegador.
+- El resumen de `start` muestra escenarios (antes mostraba casos de Serenity) y el enlace al reporte funciona también en PowerShell sobre Linux/macOS.
+- Versión del proyecto 1.5.0.
+
 ## [1.4.1] - 2026-12-13
 
 ### Corregido

@@ -2,12 +2,21 @@
 .SYNOPSIS
   Inicio rápido: prepara Java, ejecuta las pruebas y abre el reporte Serenity.
 .DESCRIPTION
-  Uso: .\start.ps1 [-Tags "<expresión>"] [-Headless] [-NoOpen] [-Help]
-  También acepta la forma --tags, --headless, --no-open y --help (la usa start.bat).
+  Uso: .\start.ps1 [-Tags "<expresión>"] [-Headless] [-Paralelo | -Secuencial] [-Hilos N] [-SinPreguntas] [-NoOpen] [-Help]
+  También acepta la forma --tags, --headless, --paralelo (--parallel), --secuencial, --hilos N (--threads N),
+  --sin-preguntas (-y, --yes), --no-open y --help (la usa start.bat).
 .PARAMETER Tags
   Filtra por tags de Cucumber, p. ej. "@smoke" o "@smoke and @cart".
 .PARAMETER Headless
   Navegador oculto (por defecto visible; sin pantalla en Linux se activa solo).
+.PARAMETER Paralelo
+  Ejecuta los escenarios en paralelo, un navegador por hilo.
+.PARAMETER Secuencial
+  Ejecuta un escenario tras otro (1 hilo).
+.PARAMETER Hilos
+  Cantidad de hilos/navegadores en paralelo (1 a 16, por defecto 3). Con N > 1 implica -Paralelo.
+.PARAMETER SinPreguntas
+  No hacer preguntas interactivas; usa los valores por defecto.
 .PARAMETER NoOpen
   No abrir el reporte al terminar.
 .PARAMETER Help
@@ -17,6 +26,10 @@
 param(
     [string]$Tags = '',
     [switch]$Headless,
+    [switch]$Paralelo,
+    [switch]$Secuencial,
+    [int]$Hilos = 0,
+    [switch]$SinPreguntas,
     [switch]$NoOpen,
     [switch]$Help,
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -25,6 +38,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProjectName = 'choucair-web-screenplay'
+$DefaultThreads = 3
+$MaxThreads = 16
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 # Windows PowerShell 5.1 no define $IsWindows: se asume Windows.
@@ -52,10 +67,46 @@ y abre el reporte Serenity. Solo requiere Git para clonar el proyecto.
 Opciones:
   -Tags "<expresión>"   Filtra por tags de Cucumber (también --tags), p. ej. "@smoke and @cart"
   -Headless             Navegador oculto (también --headless); sin pantalla se activa solo
+  -Paralelo             Ejecuta los escenarios en paralelo, un navegador por hilo (también --paralelo, --parallel)
+  -Secuencial           Ejecuta un escenario tras otro, 1 hilo (también --secuencial)
+  -Hilos N              Cantidad de hilos/navegadores, de 1 a 16, por defecto 3 (también --hilos N, --threads N).
+                        Con N > 1 implica -Paralelo
+  -SinPreguntas         No hacer preguntas interactivas; usa los valores por defecto
+                        (también --sin-preguntas, -y, --yes). Es el modo de CI y de las terminales sin teclado
   -NoOpen               No abrir el reporte al terminar (también --no-open)
   -Help                 Muestra esta ayuda (también --help)
+
+Preguntas interactivas (solo en una consola, si el valor no se pasó por opción):
+  ¿Ejecutar en modo headless (sin abrir el navegador)? [s/N]
+  ¿Ejecutar en paralelo? [S/n]
+  ¿Cuántos hilos? [3]
+
+Ejemplos:
+  .\start.ps1                              Pregunta las opciones y ejecuta todo
+  .\start.ps1 -y --headless --paralelo     Sin preguntas, 3 navegadores ocultos en paralelo
+  .\start.ps1 -SinPreguntas -Hilos 4 -Tags "@security"
 '@
 }
+
+# Estado de las opciones de ejecución: $null = decidir (preguntar o valor por defecto).
+$ParallelChoice = $null
+$ThreadsChoice = $null
+$HeadlessChosen = [bool]$Headless
+$AssumeYes = [bool]$SinPreguntas
+
+function Set-ThreadsOption([string]$Value) {
+    $n = 0
+    if (-not [int]::TryParse($Value, [ref]$n) -or $n -lt 1 -or $n -gt $MaxThreads) {
+        Write-Host "Error: la cantidad de hilos debe ser un entero de 1 a $MaxThreads (recibido: '$Value')."
+        exit 2
+    }
+    $script:ThreadsChoice = $n
+    if ($null -eq $script:ParallelChoice) { $script:ParallelChoice = ($n -gt 1) }
+}
+
+if ($Paralelo) { $ParallelChoice = $true }
+if ($Secuencial) { $ParallelChoice = $false; $ThreadsChoice = 1 }
+if ($PSBoundParameters.ContainsKey('Hilos')) { Set-ThreadsOption ([string]$Hilos) }
 
 # Acepta la forma --opcion para que start.bat reenvíe los argumentos igual que start.sh.
 $i = 0
@@ -73,7 +124,20 @@ while ($i -lt $restArgs.Count) {
             continue
         }
         '^--tags=(.+)$' { $Tags = $Matches[1]; $i++; continue }
-        '^--headless$' { $Headless = [switch]$true; $i++; continue }
+        '^--headless$' { $Headless = [switch]$true; $HeadlessChosen = $true; $i++; continue }
+        '^--(paralelo|parallel)$' { $ParallelChoice = $true; $i++; continue }
+        '^--secuencial$' { $ParallelChoice = $false; $ThreadsChoice = 1; $i++; continue }
+        '^--(hilos|threads)$' {
+            if (($i + 1) -ge $restArgs.Count) {
+                Write-Host "Error: $arg requiere un número entero de 1 a $MaxThreads."
+                exit 2
+            }
+            Set-ThreadsOption $restArgs[$i + 1]
+            $i += 2
+            continue
+        }
+        '^--(hilos|threads)=(.*)$' { Set-ThreadsOption $Matches[2]; $i++; continue }
+        '^(--sin-preguntas|-y|--yes)$' { $AssumeYes = $true; $i++; continue }
         '^--no-open$' { $NoOpen = [switch]$true; $i++; continue }
         '^(--help|-h)$' { $Help = [switch]$true; $i++; continue }
         default {
@@ -86,6 +150,59 @@ while ($i -lt $restArgs.Count) {
 }
 
 if ($Help) { Show-Usage; exit 0 }
+
+# ---- Preguntas interactivas -------------------------------------------------
+function Read-YesNo([string]$Prompt, [bool]$Default) {
+    while ($true) {
+        $reply = Read-Host $Prompt
+        if ($null -eq $reply) { $reply = '' }
+        $reply = $reply.Trim().ToLowerInvariant()
+        if ($reply -eq '') { return $Default }
+        if ($reply -in @('s', 'si', 'sí', 'y', 'yes')) { return $true }
+        if ($reply -in @('n', 'no')) { return $false }
+        Write-Host '  Responda s (sí) o n (no).'
+    }
+}
+
+function Read-Threads([string]$Prompt, [int]$Default) {
+    while ($true) {
+        $reply = Read-Host $Prompt
+        if ($null -eq $reply) { $reply = '' }
+        $reply = $reply.Trim()
+        if ($reply -eq '') { return $Default }
+        $n = 0
+        if ([int]::TryParse($reply, [ref]$n) -and $n -ge 1 -and $n -le $MaxThreads) { return $n }
+        Write-Host "  Escriba un entero de 1 a $MaxThreads."
+    }
+}
+
+$Interactive = $false
+if (-not $AssumeYes) {
+    try {
+        $Interactive = (-not [Console]::IsInputRedirected) -and (-not [Console]::IsOutputRedirected)
+    } catch {
+        $Interactive = $false
+    }
+}
+
+$NoDisplay = $OnLinux -and -not $env:DISPLAY -and -not $env:WAYLAND_DISPLAY
+if ($Interactive) {
+    if (-not $HeadlessChosen -and -not $NoDisplay) {
+        $Headless = [switch](Read-YesNo '¿Ejecutar en modo headless (sin abrir el navegador)? [s/N]' $false)
+    }
+    if ($null -eq $ParallelChoice) {
+        $ParallelChoice = Read-YesNo '¿Ejecutar en paralelo? [S/n]' $true
+    }
+    if ($ParallelChoice -and $null -eq $ThreadsChoice) {
+        $ThreadsChoice = Read-Threads "¿Cuántos hilos? [$DefaultThreads]" $DefaultThreads
+    }
+}
+
+# Valores finales (sin preguntas: secuencial y 1 hilo, salvo que se pidan por opción).
+if ($null -eq $ParallelChoice) { $ParallelChoice = $false }
+if ($ParallelChoice -and $null -eq $ThreadsChoice) { $ThreadsChoice = $DefaultThreads }
+if (-not $ParallelChoice) { $ThreadsChoice = 1 }
+if ($ParallelChoice -and $ThreadsChoice -le 1) { $ParallelChoice = $false; $ThreadsChoice = 1 }
 
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { Write-Verbose 'TLS 1.2 no configurable' }
 $ProgressPreference = 'SilentlyContinue'
@@ -239,6 +356,7 @@ $serenityDir = Join-Path (Join-Path (Join-Path $Root 'target') 'site') 'serenity
 # Evita resúmenes de ejecuciones anteriores.
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $serenityDir 'summary.txt'), (Join-Path $serenityDir 'index.html')
 $gradleArgs = @('clean', 'test', '--no-daemon', "-Dheadless.mode=$($HeadlessMode.ToString().ToLower())")
+if ($ParallelChoice) { $gradleArgs += "-Dparallel.threads=$ThreadsChoice" }
 if (-not [string]::IsNullOrEmpty($Tags)) { $gradleArgs += "-Dcucumber.filter.tags=$Tags" }
 
 if ($OnWindows) {
@@ -248,6 +366,9 @@ if ($OnWindows) {
     & chmod +x $wrapper
 }
 
+if ($HeadlessMode) { $headlessTxt = 'Sí' } else { $headlessTxt = 'No' }
+if ($ParallelChoice) { $parallelTxt = "Sí ($ThreadsChoice hilos)" } else { $parallelTxt = 'No' }
+Write-Host "Configuración: headless=$headlessTxt, paralelo=$parallelTxt"
 Write-Host "Ejecutando: gradlew $($gradleArgs -join ' ')"
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Continue'
@@ -266,17 +387,18 @@ Write-Host '=============================================='
 if (Test-Path $summaryFile) {
     $text = Get-Content -Raw $summaryFile
     $total = 0; $passed = 0; $failed = 0
-    if ($text -match 'Number of test cases:\s*(\d+)') { $total = [int]$Matches[1] }
+    if ($text -match 'Number of scenarios:\s*(\d+)') { $total = [int]$Matches[1] }
     if ($text -match 'Passed:\s*(\d+)') { $passed = [int]$Matches[1] }
     foreach ($label in 'Failed', 'Failed with errors', 'Compromised') {
         if ($text -match "(?m)^${label}:\s*(\d+)") { $failed += [int]$Matches[1] }
     }
-    Write-Host "Casos: $total | Aprobados: $passed | Fallidos: $failed"
+    Write-Host "Escenarios: $total | Aprobados: $passed | Fallidos: $failed"
 } else {
     Write-Host 'No se encontró summary.txt; revise la salida de Gradle.'
 }
 if (Test-Path $report) {
-    $uri = ([Uri](Resolve-Path $report).Path).AbsoluteUri
+    $reportPath = ((Resolve-Path $report).Path -replace '\\', '/').TrimStart('/')
+    $uri = 'file:///' + ($reportPath -replace ' ', '%20')
     Write-Host "Reporte: $uri"
 }
 Write-Host ('Tiempo total: {0} min {1} s' -f [int][Math]::Floor($sw.Elapsed.TotalMinutes), $sw.Elapsed.Seconds)

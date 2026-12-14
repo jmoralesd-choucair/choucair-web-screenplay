@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'co.com.choucair'
-version = '1.4.1'
+version = '1.5.0'
 
 java {
     toolchain {
@@ -59,6 +59,19 @@ test {
         }
     }
     outputs.upToDateWhen { false }
+
+    // Ejecución en paralelo: -Dparallel.threads=N (1 = secuencial, valor por defecto).
+    // Cada escenario corre en su propio hilo con su propio navegador.
+    def parallelThreads = (System.getProperty('parallel.threads') ?: '1').trim()
+    if (!(parallelThreads ==~ /[1-9][0-9]*/)) {
+        throw new GradleException("-Dparallel.threads debe ser un entero positivo (recibido: '${parallelThreads}')")
+    }
+    if (parallelThreads.toInteger() > 1) {
+        systemProperty 'cucumber.execution.parallel.enabled', 'true'
+        systemProperty 'cucumber.execution.parallel.config.strategy', 'fixed'
+        systemProperty 'cucumber.execution.parallel.config.fixed.parallelism', parallelThreads
+        systemProperty 'cucumber.execution.parallel.config.fixed.max-pool-size', parallelThreads
+    }
 }
 
 // El reporte Serenity se genera siempre, incluso si hay pruebas fallidas.

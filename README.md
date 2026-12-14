@@ -10,28 +10,57 @@ Automatización de pruebas **web end-to-end** sobre la tienda de demostración [
 
 Único requisito previo: **Git**. No hace falta instalar Java, Gradle ni Chrome a mano.
 
-```bash
+En **Windows** (CMD o PowerShell):
+
+```bat
 git clone https://github.com/sebasmd-projects/choucair-web-screenplay.git
 cd choucair-web-screenplay
-./start.sh            # Linux / macOS
-start.bat             # Windows (también doble clic sobre el archivo)
+start.bat
 ```
 
-El script prepara Java, ejecuta toda la suite (`gradlew clean test`), imprime un resumen (casos, aprobados, fallidos, ruta del reporte y tiempo) y abre el reporte Serenity. Su código de salida es el de Gradle.
+`start.bat` también funciona con doble clic. En PowerShell escriba `.\start.bat` (o `.\start.ps1`). En Linux/macOS: `./start.sh`.
+
+El script prepara Java, **hace tres preguntas** (headless, paralelo e hilos; ver [Preguntas del script](#preguntas-del-script-start)), ejecuta la suite (`gradlew clean test`), imprime un resumen (escenarios, aprobados, fallidos, ruta del reporte y tiempo) y abre el reporte Serenity. Su código de salida es el de Gradle.
 
 | Opción | Efecto |
 |---|---|
 | `--tags "@smoke and @cart"` | Filtra por tags de Cucumber (en PowerShell también `-Tags`). |
 | `--headless` | Chrome oculto. Por defecto es visible; en Linux sin pantalla (`DISPLAY`/`WAYLAND_DISPLAY`) se activa solo y se avisa. |
+| `--paralelo` (`--parallel`) | Ejecuta los escenarios en paralelo, un navegador por hilo. |
+| `--secuencial` | Un escenario tras otro (1 hilo). |
+| `--hilos N` (`--threads N`) | Cantidad de hilos/navegadores (1 a 16, por defecto 3). Con N > 1 implica `--paralelo`. |
+| `--sin-preguntas` (`-y`, `--yes`) | No hace preguntas; usa los valores por defecto (secuencial, navegador visible). |
 | `--no-open` | No abre el reporte al terminar. |
 | `--help` | Ayuda en español. |
+
+Ejemplos en Windows:
+
+```bat
+start.bat --sin-preguntas --headless --paralelo --hilos 4
+start.bat -y --tags "@security"
+```
+
+```powershell
+.\start.bat -y --headless --tags "@security"
+.\start.ps1 -SinPreguntas -Headless -Hilos 4
+```
+
+### Preguntas del script (`start`)
+
+Si la sesión es **interactiva** (una terminal real) y no se pasó `--sin-preguntas`, el script pregunta lo que no se indicó por opción (Enter acepta el valor por defecto; se acepta `s/si/sí/y/yes` y `n/no` sin distinguir mayúsculas):
+
+1. `¿Ejecutar en modo headless (sin abrir el navegador)? [s/N]` (por defecto No).
+2. `¿Ejecutar en paralelo? [S/n]` (por defecto Sí).
+3. `¿Cuántos hilos? [3]` (solo si es paralelo; entero de 1 a 16, si no es válido se repite la pregunta).
+
+Antes de ejecutar imprime una línea como `Configuración: headless=No, paralelo=Sí (3 hilos)`. Sin preguntas (CI, redirección de entrada o `--sin-preguntas`) se usan los valores de siempre: navegador visible (oculto si no hay pantalla en Linux) y ejecución secuencial.
 
 **Regla de Java**: se reutiliza el de `JAVA_HOME` o del `PATH` **solo si es Amazon Corretto 21 o superior** (el toolchain de `build.gradle` exige vendor Amazon; por ejemplo, un OpenJDK de la distribución se ignora). Cualquier otro JDK se ignora y se usa la caché `~/.choucair/jdk/corretto-21` (Windows: `%USERPROFILE%\.choucair\jdk\corretto-21`); si no existe, se descarga Corretto 21 portable desde `corretto.aws` (sin sudo ni administrador, una sola vez). Si no hay Chrome, Selenium Manager descarga Chrome for Testing automáticamente.
 
 ### Alternativa: IntelliJ IDEA
 
 1. **Abrir**: abra la carpeta, pulse *Trust project* y espere la sincronización de Gradle (el JDK Amazon Corretto 21 se descarga solo si falta). En *Gradle JVM* use el JDK del proyecto o el embebido de IntelliJ (17 o superior).
-2. **Ejecutar**: elija **▶ Ejecutar todas las pruebas** y pulse *Run*, o en terminal `./gradlew clean test` (Windows: `gradlew.bat clean test`).
+2. **Ejecutar**: elija **▶ Ejecutar todas las pruebas** y pulse *Run*, o en terminal `gradlew.bat clean test` (Linux/macOS: `./gradlew clean test`).
 
 **Reporte**: al terminar, la consola imprime `Reporte Serenity: file:///…/target/site/serenity/index.html`. También está en `target/site/serenity/index.html`.
 
@@ -46,10 +75,11 @@ El script prepara Java, ejecuta toda la suite (`gradlew clean test`), imprime un
 | Feature | Tag | Cobertura |
 |---|---|---|
 | `authentication.feature` | `@authentication` | Login exitoso, usuario bloqueado, credenciales inválidas (esquema con ejemplos) y logout. |
+| `login-security.feature` | `@authentication @security` | Seguridad del login: inyección SQL, XSS, caracteres especiales, unicode, solo espacios, textos de 500 caracteres, campo contraseña oculto y acceso directo a `/inventory.html` sin sesión (ver [Pruebas de seguridad del login](#pruebas-de-seguridad-del-login)). |
 | `purchase.feature` | `@purchase` | Compra completa: login, dos productos, validación del carrito, datos de envío, subtotal del resumen = suma de precios y mensaje *Thank you for your order!*. Incluye validaciones de datos incompletos. |
 | `cart.feature` | `@cart` | Agregar y eliminar productos, contador del carrito, carrito vacío y ordenamiento por precio (bajo a alto y alto a bajo). |
 
-El tag `@smoke` marca los escenarios mínimos de cada flujo.
+El tag `@smoke` marca los escenarios mínimos de cada flujo. La suite completa tiene 16 escenarios (34 casos al expandir los ejemplos).
 
 ## Stack tecnológico
 
@@ -96,17 +126,19 @@ choucair-web-screenplay/
 └── src/test/
     ├── java/co/com/choucair/saucedemo/
     │   ├── runners/                  CucumberTestSuite
-    │   ├── stepdefinitions/          Login, Purchase, Cart + ParameterDefinitions (Cast/OnStage)
+    │   ├── stepdefinitions/          Login, Purchase, Cart, Security + ParameterDefinitions (Cast/OnStage)
     │   ├── tasks/                    Login, Logout, AddProductsToCart, RemoveProductFromCart, OpenCart,
-    │   │                             Checkout, FinishPurchase, SortProducts, OpenTheApplication
+    │   │                             Checkout, FinishPurchase, SortProducts, OpenTheApplication,
+    │   │                             OpenProtectedPage, TypePassword
     │   ├── questions/                ErrorMessage, CartBadge, ProductsInCart, OrderSubtotal,
-    │   │                             ConfirmationMessage, ProductPrices, PageTitle
+    │   │                             ConfirmationMessage, ProductPrices, PageTitle,
+    │   │                             JavaScriptAlert, InjectedElements, PasswordFieldType, CurrentUrl
     │   ├── userinterfaces/           LoginPage, InventoryPage, HeaderMenu, CartPage,
     │   │                             CheckoutInformationPage, CheckoutOverviewPage, CheckoutCompletePage
     │   ├── models/                   Credentials, CustomerInformation, SortOrder
-    │   └── utils/                    Constants, TestData, Prices
+    │   └── utils/                    Constants, TestData, Prices, Payloads
     └── resources/
-        ├── features/                 authentication.feature, purchase.feature, cart.feature
+        ├── features/                 authentication, login-security, purchase y cart (.feature)
         ├── serenity.conf             Configuración de Serenity: capturas, encoding, Chrome, headless, URL base y entornos
         ├── junit-platform.properties
         └── cucumber.properties
@@ -135,38 +167,58 @@ No es necesario instalar Gradle: se usa el wrapper (`gradlew`).
 1. `git clone https://github.com/sebasmd-projects/choucair-web-screenplay.git`
 2. En IntelliJ: **File > Open** y seleccionar la carpeta del proyecto (o el archivo `build.gradle`) y confirmar **Open as Project**.
 3. En **Settings > Build, Execution, Deployment > Build Tools > Gradle** verificar que *Gradle JVM* sea un JDK 17 o superior (el del proyecto o el embebido de IntelliJ).
-4. Esperar la sincronización de Gradle. Las configuraciones de ejecución de `.run/` aparecen en el selector superior (**▶ Ejecutar todas las pruebas**, headless y por tag: @smoke, @authentication, @purchase, @cart).
+4. Esperar la sincronización de Gradle. Las configuraciones de ejecución de `.run/` aparecen en el selector superior (**▶ Ejecutar todas las pruebas**, headless, por tag: @smoke, @authentication, @purchase, @cart y @security, y **Pruebas en paralelo (3 navegadores)**).
 
 ## Ejecución
 
-### Linux y macOS
+Enfoque principal: **Windows**. En todos los casos use el wrapper (`gradlew.bat`); no hace falta instalar Gradle.
+
+### Windows: CMD
+
+```bat
+gradlew.bat clean test
+gradlew.bat clean test -Dheadless.mode=true
+gradlew.bat clean test -Dcucumber.filter.tags="@smoke"
+gradlew.bat clean test -Dcucumber.filter.tags="@smoke and not @cart"
+gradlew.bat clean test -Dcucumber.filter.tags="@security" -Dheadless.mode=true
+gradlew.bat clean test -Dparallel.threads=3 -Dheadless.mode=true
+```
+
+### Windows: PowerShell
+
+En PowerShell los argumentos `-D...` **deben ir entre comillas**; si no, PowerShell parte el valor en el punto y Gradle falla:
+
+```powershell
+.\gradlew.bat clean test
+.\gradlew.bat clean test "-Dheadless.mode=true"
+.\gradlew.bat clean test "-Dcucumber.filter.tags=@smoke"
+.\gradlew.bat clean test "-Dcucumber.filter.tags=@smoke and not @cart"
+.\gradlew.bat clean test "-Dcucumber.filter.tags=@security" "-Dheadless.mode=true"
+.\gradlew.bat clean test "-Dparallel.threads=3" "-Dheadless.mode=true"
+```
+
+Abrir el reporte al terminar:
+
+```bat
+start target\site\serenity\index.html
+```
+
+```powershell
+Invoke-Item target\site\serenity\index.html
+```
+
+### Linux y macOS (secundario)
 
 ```bash
 ./gradlew clean test                          # navegador visible (headless desactivado por defecto)
 ./gradlew clean test -Dheadless.mode=true     # sin interfaz gráfica (CI)
-```
-
-### Windows (PowerShell o CMD)
-
-```powershell
-.\gradlew.bat clean test
-.\gradlew.bat clean test -Dheadless.mode=true
+./gradlew clean test -Dcucumber.filter.tags="@security"
+./gradlew clean test -Dparallel.threads=3 -Dheadless.mode=true
 ```
 
 ### Ejecución por tags
 
-El filtro usa expresiones de tags de Cucumber mediante `-Dcucumber.filter.tags`:
-
-```bash
-./gradlew clean test -Dcucumber.filter.tags="@smoke"
-./gradlew clean test -Dcucumber.filter.tags="@authentication"
-./gradlew clean test -Dcucumber.filter.tags="@purchase"
-./gradlew clean test -Dcucumber.filter.tags="@cart"
-./gradlew clean test -Dcucumber.filter.tags="@smoke and @cart"
-./gradlew clean test -Dcucumber.filter.tags="not @smoke"
-```
-
-En Windows PowerShell conviene escribir el argumento entre comillas simples: `'-Dcucumber.filter.tags=@smoke'`.
+El filtro usa expresiones de tags de Cucumber mediante `-Dcucumber.filter.tags`. Tags disponibles: `@smoke`, `@authentication`, `@purchase`, `@cart` y `@security`. Combinaciones útiles: `@smoke and @cart`, `not @smoke`, `@authentication and not @security`. Las comillas dependen del shell (ver arriba).
 
 ### Configuración de Serenity
 
@@ -178,8 +230,56 @@ Toda la configuración está en `src/test/resources/serenity.conf` (`serenity.ta
 |---|---|
 | `-Dheadless.mode=true` | Ejecuta Chrome sin interfaz gráfica. Por defecto está en `false` (ver `serenity.conf`). |
 | `-Dcucumber.filter.tags="..."` | Filtra escenarios por tag. |
+| `-Dparallel.threads=N` | Escenarios en paralelo con N navegadores (entero >= 1; por defecto 1 = secuencial). |
+| `SAUCE_PASSWORD` / `-Dsauce.password` | Contraseña de SauceDemo (ver [Credenciales](#credenciales-y-datos-sensibles-solid-abiertocerrado)). CMD: `set SAUCE_PASSWORD=...`; PowerShell: `$env:SAUCE_PASSWORD = '...'`. |
 | `-Denvironment=qa` | Selecciona el bloque `environments` de `serenity.conf`. |
 | `-Dwebdriver.driver=firefox` | Cambia de navegador (requiere que esté instalado). |
+
+## Pruebas de seguridad del login
+
+`login-security.feature` (tags `@authentication @security`) comprueba que el formulario de SauceDemo **rechaza entradas maliciosas sin ejecutarlas**. Cada intento malicioso valida cuatro cosas, todas con Screenplay (Questions nuevas, sin lógica en los step definitions):
+
+1. Se muestra el mensaje de error de SauceDemo (`ErrorMessage`).
+2. El usuario sigue en la página de login: la URL no contiene `/inventory.html` (`CurrentUrl`) y el botón *Login* sigue visible.
+3. No se abrió ningún `alert` de JavaScript (`JavaScriptAlert.isPresent()`).
+4. El payload no inyectó elementos en el DOM: no hay `img[src='x']`, atributos `onerror`/`onload`/`onclick`..., ni scripts con `alert(` (`InjectedElements.count()`).
+
+| Payload en el usuario (contraseña `clave_cualquiera`) | Qué se valida |
+|---|---|
+| Inyección SQL: `' OR '1'='1' --`, `admin'--`, `" OR ""="`, `'; DROP TABLE users; --` | Error *Username and password do not match any user in this service*; no hay acceso. |
+| XSS: `<script>alert('xss')</script>`, `<img src=x onerror=alert(1)>`, `javascript:alert(1)` | Mismo error, sin `alert` y sin elementos inyectados. |
+| Caracteres especiales: `!@#$%^&*()_+{}[]:;"'<>,.?/~\|` | Mismo error. |
+| Unicode y emoji: `ñandú 😀 中文` | Mismo error (el texto se escribe completo). |
+| Solo espacios | Mismo error (SauceDemo no lo trata como campo vacío). |
+
+Otros escenarios:
+
+| Escenario | Qué se valida |
+|---|---|
+| Contraseñas maliciosas con `standard_user` (SQL e imagen/script XSS) | No se inicia sesión: mismo error, sin `alert` ni inyecciones. |
+| Texto de 500 caracteres en usuario y contraseña (marcador `<texto de 500 caracteres>`, generado en `Payloads`) | Error normal, la página no se rompe (`@smoke`). |
+| Campo contraseña oculto | El atributo `type` del campo es `password` (`PasswordFieldType`). |
+| Acceso directo a `/inventory.html` sin sesión | Redirige al login con *You can only access '/inventory.html' when you are logged in.* (control de acceso). |
+
+Los marcadores `<texto de 500 caracteres>` y `<solo espacios>` existen porque Gherkin recorta los espacios de las celdas y no es práctico escribir 500 caracteres. Para ejecutar solo estas pruebas: `gradlew.bat clean test -Dcucumber.filter.tags="@security"` (CMD), o la configuración de IntelliJ **Pruebas @security (seguridad)**.
+
+## Ejecución en paralelo
+
+`-Dparallel.threads=N` (N > 1) activa el motor paralelo de Cucumber en el JVM de las pruebas (`cucumber.execution.parallel.enabled=true`, estrategia `fixed` con `parallelism` y `max-pool-size` iguales a N). Por defecto es 1 (secuencial).
+
+```bat
+gradlew.bat clean test -Dparallel.threads=3 -Dheadless.mode=true
+start.bat -y --headless --paralelo --hilos 3
+```
+
+```powershell
+.\gradlew.bat clean test "-Dparallel.threads=3" "-Dheadless.mode=true"
+```
+
+- **Un navegador por escenario**: `ParameterDefinitions` crea un `OnlineCast` nuevo en el `@Before` y lo libera en el `@After` (`OnStage.drawTheCurtain()`). `OnStage` guarda el escenario por hilo, por lo que cada hilo tiene su propio actor y su propio Chrome.
+- **Reporte agregado**: el plugin `SerenityReporterParallel` ya recoge cada escenario en su hilo; `aggregate` produce el mismo reporte (mismos conteos) que en secuencial.
+- **Tiempos de referencia** (suite de 16 escenarios, headless, mismo equipo): secuencial 69 s frente a 35 s con 3 hilos. El beneficio depende de los núcleos y la red; en equipos modestos use 2 o 3 hilos.
+- Con navegador visible se abren N ventanas a la vez.
 
 ## Reportes
 
@@ -261,9 +361,14 @@ y un tag anotado `vMAYOR.MENOR.FIX`. El detalle de cada versión está en [CHANG
 | 1.3.0 | Pipeline manual: ejecución bajo demanda desde GitHub para forks |
 | 1.4.0 | Plug and play: script `start`, credenciales seguras y evidencias |
 | 1.4.1 | Locale UTF-8 en los scripts `start` (Linux/macOS) |
+| 1.5.0 | Seguridad y paralelo: pruebas de login maliciosas, ejecución en paralelo y `start` interactivo |
 
 ## Solución de problemas
 
+- **Windows, PowerShell: `ExecutionPolicy`**: use `start.bat` (ejecuta `start.ps1` con `-ExecutionPolicy Bypass`) o `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
+- **Windows, PowerShell: Gradle no entiende `-Dcucumber.filter.tags=...`** (PowerShell parte el argumento en el punto): los `-D...` deben ir entre comillas: `.\gradlew.bat clean test "-Dcucumber.filter.tags=@security"`.
+- **`JAVA_HOME` apunta a un JDK que no es Amazon Corretto 21+**: `start.bat` lo ignora y usa su caché; con `gradlew.bat` directo Gradle descarga Corretto 21.
+- **Rutas con espacios**: clone el proyecto en una ruta corta (p. ej. `C:\dev`); el wrapper y los scripts las admiten, pero algunas herramientas externas no.
 - **Chrome no inicia o hay un chromedriver incompatible en el `PATH`**: Selenium Manager usa el driver del `PATH` si existe; elimínelo del `PATH` o actualícelo a la versión de su Chrome.
 - **Ejecución como root o en contenedores**: la configuración ya incluye `--no-sandbox` y `--disable-dev-shm-usage`.
 - **Nombres con tildes en reportes de Gradle en Linux**: use un locale UTF-8 (`export LC_ALL=C.UTF-8`); `gradle.properties` fija `file.encoding=UTF-8` para el daemon.

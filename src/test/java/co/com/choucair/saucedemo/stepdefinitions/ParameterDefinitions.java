@@ -1,6 +1,7 @@
 package co.com.choucair.saucedemo.stepdefinitions;
 
 import co.com.choucair.saucedemo.models.CustomerInformation;
+import io.cucumber.java.After;
 import io.cucumber.java.Before;
 import io.cucumber.java.DataTableType;
 import io.cucumber.java.ParameterType;
@@ -25,8 +26,17 @@ public class ParameterDefinitions {
                 row.getOrDefault("codigo_postal", ""));
     }
 
+    /**
+     * Un escenario = un escenario de actores propio. OnStage guarda el escenario por hilo, así que
+     * al ejecutar en paralelo cada hilo tiene su propio reparto y su propio navegador.
+     */
     @Before
     public void setTheStage() {
         OnStage.setTheStage(new OnlineCast());
+    }
+
+    @After(order = 0)
+    public void drawTheCurtain() {
+        OnStage.drawTheCurtain();
     }
 }
